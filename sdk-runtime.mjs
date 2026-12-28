@@ -1,8 +1,12 @@
 import { spawn } from "node:child_process"
+import { readFileSync } from "node:fs"
 import { Connection, MuseServeChild, MspError, ProtocolError, checkServedFingerprint } from "@muse-code/sdk"
 
 const SDK_VERSION = "1.5.5"
+const BRIDGE_VERSION = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version
 const START_TIMEOUT_MS = 30_000
+const CATALOG_TIMEOUT_MS = 8_000
+const CATALOG_POLL_MS = 200
 const SHUTDOWN_TIMEOUT_MS = 3_000
 
 // MspError promotes JSON-RPC data.kind to .kind. Turn notifications instead
@@ -159,7 +163,7 @@ export class MuseSdkRuntime {
     }, (error) => { if (!this.closed) this.fail(error) })
     try {
       const host = await this.deadline(handshake.initialize({
-        clientInfo: { name: "magpie_muse_bridge", version: "0.2.0" },
+        clientInfo: { name: "magpie_muse_bridge", version: BRIDGE_VERSION },
         capabilities: { requestedCapabilities: ["sessionMcp"] },
       }), "initialize")
       if (this.closed) throw runtimeError("closed during initialize")
@@ -216,13 +220,36 @@ export class MuseSdkRuntime {
     return this.deadline(this.host.connection.command(method, params, { maxAttempts: 1, ...options }), method)
   }
 
+  // The host answers from its bundled catalog, which holds little more than the
+  // --model row, until its provider fetch lands. Poll until then.
+  async catalog(host, isEnough) {
+    const until = Date.now() + CATALOG_TIMEOUT_MS
+    for (;;) {
+      const catalog = await this.deadline(host.connection.request("model/list", {}), "model/list")
+      const settled = !["bundledCatalog", "unresolvedCatalog"].includes(catalog.source)
+      if (settled || isEnough(catalog) || Date.now() >= until || this.closed) return { ...catalog, settled }
+      await new Promise((resolve) => setTimeout(resolve, CATALOG_POLL_MS))
+    }
+  }
+
+  async listModels() {
+    const catalog = await this.catalog(await this.ensureHost(), () => false)
+    if (!catalog.settled) throw runtimeError("the provider model catalog did not load")
+    return (catalog.models ?? []).filter((row) => row.providerId === "meta")
+  }
+
+  async selectModel(host, model) {
+    const find = (catalog) => catalog.models?.find((row) => row.modelId === model && row.providerId === "meta")
+    const selected = find(await this.catalog(host, find))
+    if (!selected) throw runtimeError(`Meta model ${model} is not in this host's model catalog`)
+    return selected
+  }
+
   async configureSession({ model }) {
     if (!this.sessionId || !this.host) return
     const current = this.options.model
     if (model && model !== current) {
-      const catalog = await this.deadline(this.host.connection.request("model/list", {}), "model/list")
-      const selected = catalog.models?.find((row) => row.modelId === model && row.providerId === "meta")
-      if (!selected) throw runtimeError(`Meta model ${model} is not in this host's model catalog`)
+      const selected = await this.selectModel(this.host, model)
       const result = await this.command("session/setModel", {
         sessionId: this.sessionId,
         commandId: this.host.connection.mintCommandId(),
@@ -234,9 +261,7 @@ export class MuseSdkRuntime {
   }
 
   async createSession(host, model) {
-    const catalog = await this.deadline(host.connection.request("model/list", {}), "model/list")
-    const selected = catalog.models?.find((row) => row.modelId === model && row.providerId === "meta")
-    if (!selected) throw runtimeError(`Meta model ${model} is not in this host's model catalog`)
+    const selected = await this.selectModel(host, model)
     const result = await this.command("session/start", {
       workspaceRoot: this.options.cwd,
       // Empty preset exposes only the host's bridge MCP tools. Their execution
