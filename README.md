@@ -10,6 +10,9 @@ The empty preset removes built-in tools; the client's tools are supplied as a
 MCP server in that conversation's private host settings. Muse handles upstream authentication and model calls.
 An explicit `exec` mode retains the original per-turn CLI implementation.
 
+With Muse 1.5.5 on macOS, `test:live` (text, follow-up and MCP round trip,
+`muse-wonder-1.0`, browser sign-in) passed with both transports.
+
 The SDK uses the CLI's configured credential. On November 4, 2026, the bridge
 passed real-account tests on the **Macmini** with Muse 1.4.14 and
 `muse-wonder-1.0`: text generation with usage, a follow-up recalling history,
@@ -37,7 +40,7 @@ real muse CLI → Meta Muse Code backend
 ## Requirements
 
 - Muse Code CLI (`muse`), signed in through the CLI. SDK mode is tested with
-  **Muse 1.4.14**, paired with pinned **`@muse-code/sdk` 1.4.14**. The SDK is
+  **Muse 1.5.5**, paired with pinned **`@muse-code/sdk` 1.5.5**. The SDK is
   Developer Preview. Hosts must support `serve --preset` and grant `sessionMcp`.
 - Node.js 20+ or Bun. Node and Bun both run the deterministic SDK/MCP tests.
 - magpie with OpenCode provider plugin support. Tested with **magpie 0.1.1734**.
@@ -91,8 +94,11 @@ Meta sign-in have **not** been tested. If the CLI's display changes or Magpie is
 too old to cancel the flow, a bounded timeout cleans it up; use `muse login` in
 a terminal and then the existing-login method.
 
-Models show up as `muse-bridge/<model>`:
-`muse-wonder-full-1.0`, `muse-wonder-1.0`, `muse-spark-1.3`, `muse-spark-1.2`.
+Models show up as `muse-bridge/<model>`. The list, with context and output
+limits and reasoning efforts, is read from the visible rows of the account's
+Muse catalog (MSP `model/list`, no model turn) and refreshed after 10 minutes.
+If it can't be read, a static list is used: `muse-wonder-1.0`, `muse-ember-1.1`,
+`muse-ember-1.0`, `muse-spark-1.3`, `muse-spark-1.2`.
 Thinking variants map to MSP `turn/start.reasoningEffort` (minimal … max).
 The requested model must appear under Meta in the host's `model/list` catalog;
 an unavailable model is rejected instead of silently switching providers.

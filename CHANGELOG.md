@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix client tool calls with Muse 1.5.x, which starts no MCP server in an
+  untrusted workspace.
+- List models from Muse's catalog instead of a hardcoded table;
+  `muse-wonder-full-1.0` is gone and the Ember models appear.
+- Pin `@muse-code/sdk` 1.5.5.
 - Run Muse in yolo mode (no approval prompts, no sandbox, trusted workspace):
   permission prompts are the client agent's. Muse's own tools stay disabled.
 
