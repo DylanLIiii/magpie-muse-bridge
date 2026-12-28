@@ -45,7 +45,7 @@ export function createModelCatalog(fetchRows) {
         if (!rows.length) throw new Error("Muse returned no visible models")
         return { models: rows.map(fromCatalogRow), ttl: REFRESH_MS }
       }).catch((error) => {
-        if (process.env.NODE_ENV !== "production") console.warn("[pdbg] models.mjs: model list failed", error.message)
+        console.warn(`muse bridge: could not list models: ${error.message}`)
         return { models, ttl: RETRY_MS }
       }).then((result) => {
         // A reset (account change) while this was in flight discards it.
