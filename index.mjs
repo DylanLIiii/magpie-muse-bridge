@@ -128,6 +128,8 @@ function museEnv(dirs) {
   env.XDG_STATE_HOME = dirs.state
   env.MUSE_AUTH_PATH = realAuthPath()
   env.MUSE_LOGIN = "0"
+  // Keep ~/.claude/CLAUDE.md and other agents' skills out of SDK hosts too.
+  env.MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL = "1"
   return env
 }
 
@@ -142,6 +144,10 @@ function makeDirs(base) {
   for (const dir of [dirs.base, dirs.config, dirs.data, dirs.state, dirs.work]) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   }
+  // Its own git root, so a repo around TMPDIR adds no .mcp.json or AGENTS.md
+  // to the trusted workspace.
+  for (const dir of ["objects", "refs"]) fs.mkdirSync(path.join(dirs.work, ".git", dir), { recursive: true, mode: 0o700 })
+  fs.writeFileSync(path.join(dirs.work, ".git", "HEAD"), "ref: refs/heads/main\n", { mode: 0o600 })
   linkAuth(dirs.config)
   return dirs
 }

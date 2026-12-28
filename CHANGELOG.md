@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep outside project and personal config out of Muse: the workspace is its
+  own git root and foreign personal context is off.
 - Fix client tool calls with Muse 1.5.x, which starts no MCP server in an
   untrusted workspace.
 - List models from Muse's catalog instead of a hardcoded table;
