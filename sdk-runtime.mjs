@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import { Connection, MuseServeChild, MspError, ProtocolError, checkServedFingerprint } from "@muse-code/sdk"
 
-const SDK_VERSION = "1.4.14"
+const SDK_VERSION = "1.5.5"
 const START_TIMEOUT_MS = 30_000
 const SHUTDOWN_TIMEOUT_MS = 3_000
 
