@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url"
 import { MuseSdkRuntime } from "./sdk-runtime.mjs"
 import { createMuseAuth, isMuseLoginPending } from "./muse-auth.mjs"
 import { createMuseUsage } from "./muse-usage.mjs"
+import { createModelCatalog, EFFORT_ORDER, FALLBACK_MODELS } from "./models.mjs"
 
 const PROVIDER_ID = "muse-bridge"
 const TRANSPORT = process.env.MUSE_BRIDGE_TRANSPORT || "sdk"
@@ -26,17 +27,6 @@ const EXIT_GRACE_MS = 5_000
 const STDERR_TAIL = 32 * 1024
 const CONTROL_LINE_LIMIT = 16 * 1024 * 1024
 const PING_INTERVAL_MS = 15_000
-const EFFORT_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"]
-const ALL_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"]
-
-// Muse Code's public catalog (as CLIProxyAPI lists it). The CLI resolves the
-// id itself, so an id the user types that is not here is passed through.
-const MODELS = [
-  { id: "muse-wonder-full-1.0", name: "Muse Wonder Full 1.0", context: 1007997, output: 128000, efforts: ALL_EFFORTS },
-  { id: "muse-wonder-1.0", name: "Muse Wonder 1.0", context: 1007997, output: 128000, efforts: ALL_EFFORTS },
-  { id: "muse-spark-1.3", name: "Muse Spark 1.3", context: 1048576, output: 65536, efforts: ALL_EFFORTS },
-  { id: "muse-spark-1.2", name: "Muse Spark 1.2", context: 1048576, output: 65536, efforts: ALL_EFFORTS.slice(0, 5) },
-]
 
 const pool = new Map()
 const liveTurns = new Set()
@@ -44,6 +34,7 @@ const liveTurns = new Set()
 // conv.runtime pointer but still need synchronous cleanup if the plugin exits.
 const sdkRuntimes = new Set()
 const sessions = new Map()
+const catalog = createModelCatalog(fetchCatalogRows)
 const toolCalls = new Map()
 let cachedMusePath
 let controlServer
@@ -137,6 +128,8 @@ function museEnv(dirs) {
   env.XDG_STATE_HOME = dirs.state
   env.MUSE_AUTH_PATH = realAuthPath()
   env.MUSE_LOGIN = "0"
+  // Keep ~/.claude/CLAUDE.md and other agents' skills out of SDK hosts too.
+  env.MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL = "1"
   return env
 }
 
@@ -151,6 +144,10 @@ function makeDirs(base) {
   for (const dir of [dirs.base, dirs.config, dirs.data, dirs.state, dirs.work]) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   }
+  // Its own git root, so a repo around TMPDIR adds no .mcp.json or AGENTS.md
+  // to the trusted workspace.
+  for (const dir of ["objects", "refs"]) fs.mkdirSync(path.join(dirs.work, ".git", dir), { recursive: true, mode: 0o700 })
+  fs.writeFileSync(path.join(dirs.work, ".git", "HEAD"), "ref: refs/heads/main\n", { mode: 0o600 })
   linkAuth(dirs.config)
   return dirs
 }
@@ -212,7 +209,7 @@ function closestEffort(effort, efforts) {
 }
 
 function resolveModel(requested, body) {
-  const known = MODELS.find((model) => model.id === requested)
+  const known = catalog.current().find((model) => model.id === requested)
   const effort = requestedEffort(body)
   if (!effort) return { model: requested, effort: "" }
   return { model: requested, effort: known ? closestEffort(effort, known.efforts) : effort }
@@ -349,10 +346,12 @@ class Turn {
       "--session-id", this.sessionId,
       "--prompt-file", promptFile,
       "--preset", "empty",
+      // No approvals or sandbox (the client agent checks permissions), and a
+      // trusted workspace, without which Muse 1.5.x starts no MCP server.
+      "--yolo",
       "--disable-shell", "--disable-write", "--disable-web-tools",
       "--disable-request-user-input", "--disable-reminders",
       "--no-foreign-personal-context",
-      "--approval-mode", "never",
       "--approval-judge", "off",
       "--contributor-mode", "off",
       "-w", "off",
@@ -1486,6 +1485,28 @@ async function checkSignIn(musePath, { browserOnly = false, json = false } = {})
   }
 }
 
+// Ask a short-lived host, isolated like every other one, for the account's
+// catalog. No model turn is submitted.
+async function fetchCatalogRows() {
+  const musePath = findMuse()
+  if (!musePath || isMuseLoginPending()) throw new Error("muse CLI is missing or signing in")
+  const dirs = makeDirs(path.join(ensureBridgeRoot(), "models-" + randomUUID()))
+  writeSettings({ dirs }, false)
+  const runtime = new MuseSdkRuntime({
+    command: musePath, cwd: dirs.work, env: museEnv(dirs),
+    model: FALLBACK_MODELS[0].id, baseURL: process.env.MUSE_BRIDGE_BASE_URL,
+  })
+  sdkRuntimes.add(runtime)
+  try {
+    return await runtime.listModels()
+  } finally {
+    await runtime.close()
+    sdkRuntimes.delete(runtime)
+    syncAuth(dirs.config)
+    fs.promises.rm(dirs.base, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
 function modelEntry(model) {
   return {
     id: model.id,
@@ -1517,6 +1538,7 @@ export const MuseBridgePlugin = async () => {
       const previous = [...pool.values()]
       for (const conv of previous) conv.dispose()
       await Promise.all(previous.map((conv) => conv.runtimeClosing))
+      catalog.reset()
     },
     createLoginContext: () => {
       // Isolate model/provider settings from Magpie's own endpoint rewrite, but
@@ -1542,7 +1564,7 @@ export const MuseBridgePlugin = async () => {
     provider: {
       id: PROVIDER_ID,
       npm: NPM_ANTHROPIC,
-      models: async () => Object.fromEntries(MODELS.map((model) => [model.id, modelEntry(model)])),
+      models: async () => Object.fromEntries((await catalog.load()).map((model) => [model.id, modelEntry(model)])),
     },
   }
 }
