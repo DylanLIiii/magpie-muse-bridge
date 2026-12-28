@@ -131,7 +131,9 @@ export class MuseSdkRuntime {
   }
 
   async openHost() {
-    const args = ["serve", "--preset", "empty", "--disable-request-user-input", "--contributor-mode", "off"]
+    // Muse 1.5.x withholds every MCP server, the user-settings bridge included,
+    // from an untrusted workspace. Ours is an empty directory the bridge made.
+    const args = ["serve", "--preset", "empty", "--trust-workspace", "--disable-request-user-input", "--contributor-mode", "off"]
     args.push("--provider", "meta", "--model", this.options.model)
     // Main tool presets do not disable reminder child inference. The official
     // SDK's real-host tests use this empty roster for a single agent loop.

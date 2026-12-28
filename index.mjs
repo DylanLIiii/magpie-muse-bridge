@@ -349,6 +349,8 @@ class Turn {
       "--session-id", this.sessionId,
       "--prompt-file", promptFile,
       "--preset", "empty",
+      // Muse 1.5.x starts no MCP server in an untrusted workspace.
+      "--trust-workspace",
       "--disable-shell", "--disable-write", "--disable-web-tools",
       "--disable-request-user-input", "--disable-reminders",
       "--no-foreign-personal-context",
