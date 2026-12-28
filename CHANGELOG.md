@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Run Muse in yolo mode (no approval prompts, no sandbox, trusted workspace):
+  permission prompts are the client agent's. Muse's own tools stay disabled.
+
 ## 0.2.2
 
 - Add the Meta icon to Magpie discovery cards, installed-plugin rows and the

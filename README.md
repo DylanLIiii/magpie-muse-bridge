@@ -149,11 +149,14 @@ also get an explicit explanation. Refreshing uses Magpie's normal quota cache.
   (`${XDG_CONFIG_HOME:-~/.config}/muse/auth.json`). If muse replaces the link
   with a regular file, the bridge copies it back atomically and restores the
   link promptly after turns and host exit. `MUSE_AUTH_PATH` is a bridge-side
-  override for that shared file, not a documented Muse CLI option. SDK hosts run with `--preset empty`, user-input
+  override for that shared file, not a documented Muse CLI option. Muse itself
+  never prompts or sandboxes (`muse --yolo`: approvals off, sandbox off,
+  workspace trusted); permission prompts are the client agent's. Its own tools
+  stay off, so every tool call goes to the client. SDK hosts run with `--preset empty`, user-input
   requests withheld, and Contributor mode off. The reminder roster is empty to
-  prevent extra observer model calls. The session's
-  `allowAll` approval mode applies only to the bridge MCP tools; actual operations
-  and permissions stay in the requesting client. Unexpected approvals/questions
+  prevent extra observer model calls. With the empty preset, the session's
+  `allowAll` approval mode covers only the bridge MCP tools; actual operations
+  run in the requesting client. Unexpected approvals/questions
   fail the turn. `MUSE_LOGIN=0` prevents interactive sign-in.
 - **Errors you can act on.** The HTTP response waits for muse's first event
   (up to 15 s). A failure before any output, such as a lapsed sign-in, returns
@@ -176,7 +179,7 @@ also get an explicit explanation. Refreshing uses Magpie's normal quota cache.
    personal rules/skills. The bridge doesn't claim full raw-model API equivalence.
    The SDK also exposes no supported flag or session method to remove Muse's core
    native prompt. The bridge already uses `--preset empty`, an empty reminder
-   roster, `--disable-request-user-input`, contributor mode off, and an untrusted
+   roster, `--disable-request-user-input`, contributor mode off, and an empty
    isolated workspace to avoid optional tools, observers, workspace skills and
    extra client-side context. Removing the remaining native prompt would require
    unsupported Muse internals or a different runtime.
